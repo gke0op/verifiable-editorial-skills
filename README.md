@@ -2,7 +2,7 @@
 
 ![Verifiable Editorial](assets/social_preview.png)
 
-[![CI](https://github.com/gke0op/verifiable-editorial-skills/actions/workflows/ci.yml/badge.svg)](https://github.com/gke0op/verifiable-editorial-skills/actions/workflows/ci.yml)
+[![CI](https://img.shields.io/github/actions/workflow/status/gke0op/verifiable-editorial-skills/ci.yml?label=CI)](https://github.com/gke0op/verifiable-editorial-skills/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/gke0op/verifiable-editorial-skills?label=vedit)](https://github.com/gke0op/verifiable-editorial-skills/releases/latest)
 [![Gallery](https://img.shields.io/badge/gallery-live-e5b96b)](https://gke0op.github.io/verifiable-editorial-skills/)
 
