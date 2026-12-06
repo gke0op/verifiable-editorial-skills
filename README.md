@@ -4,6 +4,7 @@
 
 [![CI](https://github.com/gke0op/verifiable-editorial-skills/actions/workflows/ci.yml/badge.svg)](https://github.com/gke0op/verifiable-editorial-skills/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/gke0op/verifiable-editorial-skills?label=vedit)](https://github.com/gke0op/verifiable-editorial-skills/releases/latest)
+[![Gallery](https://img.shields.io/badge/gallery-live-e5b96b)](https://gke0op.github.io/verifiable-editorial-skills/)
 
 Editorial PDF generation and post-render verification for AI agents — built with Zig, Typst, and three composable skills.
 
@@ -12,6 +13,8 @@ Documents compile directly from sealed raw data and are checked after rendering 
 ---
 
 ## Gallery
+
+Browse all 10 demos in the interactive **[Live Plate Gallery](https://gke0op.github.io/verifiable-editorial-skills/)** (filter by format and flip through every spread, slide, and mobile card).
 
 ### Cosmos in Your Pocket
 9:16 mobile field primer on cosmic scales · [PDF](demos/cosmos-mobile-primer/report/COSMOS_MOBILE_PRIMER_UA1.pdf) · [Source](demos/cosmos-mobile-primer/)
