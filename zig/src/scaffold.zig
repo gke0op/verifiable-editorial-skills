@@ -260,16 +260,19 @@ pub fn initProjectFromArchetype(
         \\DIR="$(cd "$(dirname "$0")" && pwd)"
         \\VEDIT_BIN="${VEDIT_BIN:-vedit}"
         \\FONT_DIR="${VEDIT_FONT_DIR:-$HOME/.cache/verifiable-editorial/fonts}"
+        \\TS="${BUILD_TS:-$(date +%Y%m%d%H%M)}"
+        \\OUT_PDF="$DIR/report/${TS}_OUTPUT_UA1.pdf"
         \\"$VEDIT_BIN" latch "$DIR"
         \\typst compile --root "$DIR" --font-path "$FONT_DIR" --pdf-standard ua-1 \
-        \\  "$DIR/report/main.typ" "$DIR/report/OUTPUT_UA1.pdf"
-        \\"$VEDIT_BIN" audit-all "$DIR/report/OUTPUT_UA1.pdf" \
+        \\  "$DIR/report/main.typ" "$OUT_PDF"
+        \\"$VEDIT_BIN" audit-all "$OUT_PDF" \
         \\  --ledger "$DIR/data/provenance_ledger.json" \
         \\  --summary "$DIR/data/summary_metrics.json" \
         \\  --citations "$DIR/data/background_citations.json" \
         \\  --manifest "$DIR/data/manifest.sha256" \
         \\  --check-links-offline \
         \\  --require-ua
+        \\echo "[done] Certified PDF/UA-1 -> $OUT_PDF"
         \\
     ;
     try std.Io.Dir.cwd().writeFile(io, .{

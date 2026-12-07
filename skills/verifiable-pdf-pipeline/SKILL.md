@@ -209,12 +209,26 @@ Before delivering ANY compiled PDF report to the user, the authoring agent MUST 
 3. **Inspect the resolved `<title>` / DOI target of every single `[OK]` entry** to confirm the real destination matches the cited claim (not an unrelated homepage or wrong paper).
 4. **Fix or remove any failing link (`[!]`)** — if a URL returns `404`, `Soft-404`, `HALLUCINATED_DOI`, `BOT_CHALLENGE_UNVERIFIED`, or `UNLINKED_TEXT_RESOURCE`, **never ignore or fabricate**; find the true canonical URL/DOI from the primary registry or remove the unverified claim before re-compiling.
 
+## Output Filename Convention (`YYYYMMDDHHMM_<slug>.pdf`)
+
+Name every delivered PDF with a 12-digit chronological timestamp prefix so revisions sort cleanly across Finder, Windows Explorer, Linux, Google Drive, and WhatsApp without overwriting earlier drafts:
+
+```bash
+TS="${BUILD_TS:-$(date +%Y%m%d%H%M)}"
+OUT_PDF="$DIR/report/${TS}_<DOCUMENT_SLUG>.pdf"   # e.g. 202612072037_MARKET_BRIEF_UA1.pdf
+```
+
+- Use strictly ASCII `[A-Za-z0-9_-]` in `<DOCUMENT_SLUG>` (no spaces or colons).
+- Override `BUILD_TS` only when an automated test or fixed archive path explicitly requires a constant filename.
+
 ## Compilation Latch Pattern (Rule 6 — Zero Python)
 
 Every PDF build script MUST gate Typst compilation behind `vedit latch`:
 
 ```bash
 set -euo pipefail
+TS="${BUILD_TS:-$(date +%Y%m%d%H%M)}"
+OUT_PDF="$PROJECT_DIR/report/${TS}_OUTPUT_UA1.pdf"
 vedit latch "$PROJECT_DIR"
 typst compile --pdf-standard ua-1 --root "$PROJECT_DIR" --font-path "$FONT_DIR" "$PROJECT_DIR/report/main.typ" "$OUT_PDF"
 vedit audit-all "$OUT_PDF" --ledger "$PROJECT_DIR/data/provenance_ledger.json" --summary "$PROJECT_DIR/data/summary_metrics.json" --citations "$PROJECT_DIR/data/background_citations.json" --manifest "$PROJECT_DIR/data/manifest.sha256" --require-ua --verify-links

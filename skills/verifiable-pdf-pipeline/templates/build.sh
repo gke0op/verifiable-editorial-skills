@@ -15,7 +15,8 @@ echo "=== [2/4] Rule 4 + Rule 6 Compilation Latch & SIL-OFL Font Provisioning ==
 "$VEDIT_BIN" fetch-fonts --dir "$FONT_DIR"
 
 echo "=== [3/4] Compiling Rust-Native Typst PDF/UA-1 Publication ==="
-OUT_PDF="$DIR/report/OUTPUT_UA1.pdf"
+TS="${BUILD_TS:-$(date +%Y%m%d%H%M)}"
+OUT_PDF="$DIR/report/${TS}_OUTPUT_UA1.pdf"
 typst compile --pdf-standard ua-1 --root "$DIR" --font-path "$FONT_DIR" "$DIR/report/main.typ" "$OUT_PDF"
 
 echo "=== [4/4] Sovereign Zig 6-Gate Court (WCAG, Geometry, Rule 10, Prepress + veraPDF, Rule 11 Live Links) ==="

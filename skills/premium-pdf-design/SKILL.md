@@ -57,6 +57,7 @@ Every slide or section opens with **one complete, assertive claim**, not a passi
 - **16:9 Decks (`960×540 pt`):** `72%–88%` target vertical fill (`min >= 72%`).
 - **9:16 Mobile Primers (`360×640 pt`):** Calm, scannable single-column cards (`304 pt` measure) with zero empty middle voids and a fixed 2-line source/folio footer.
 - Run `vedit audit-all --require-ua --verify-links` AND export 180-DPI PNG previews via `mutool draw -F png -r 180` (or `vedit spreads` for facing pages) to visually inspect every rendered page before shipping.
+- **Chronological Output Naming:** Prefix delivered PDFs with a 12-digit timestamp (`YYYYMMDDHHMM_<DOCUMENT_SLUG>.pdf`, via `TS="$(date +%Y%m%d%H%M)"`) so files sort chronologically across Finder, Google Drive, and WhatsApp without overwriting prior revisions.
 
 ---
 
