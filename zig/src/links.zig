@@ -815,7 +815,16 @@ pub fn httpGetZigFallback(
     return .{ .status = -1, .final_url = cur_url, .body = "", .err_kind = "TOO_MANY_REDIRECTS" };
 }
 
-fn runCurlGet(alloc: std.mem.Allocator, io: std.Io, url: []const u8, timeout_secs: u32, use_range: bool) !std.process.RunResult {
+/// Upper bound on bytes curl may write to the private body file (disk guard only; `--max-time` still bounds the transfer).
+/// Servers often ignore `--range` and send the full page, so this must be far above the inspected prefix.
+const LIVE_BODY_MAX_FILESIZE = "67108864";
+/// Bytes of the response body inspected for `<title>`, `<h1>`, Soft-404 and bot-challenge classification.
+const LIVE_BODY_PREFIX_BYTES: usize = 65536;
+
+/// Runs curl with the response body written to `body_path` (never to stdout), so a server that ignores
+/// `--range` and returns a multi-MiB page cannot overflow the captured stdout and be misreported as unreachable.
+/// stdout carries only the `-w` status marker.
+fn runCurlGet(alloc: std.mem.Allocator, io: std.Io, url: []const u8, timeout_secs: u32, use_range: bool, body_path: []const u8) !std.process.RunResult {
     const t_str = try std.fmt.allocPrint(alloc, "{d}", .{@max(@as(u32, 1), @min(timeout_secs, 60))});
     if (use_range) {
         return std.process.run(alloc, io, .{
@@ -836,6 +845,10 @@ fn runCurlGet(alloc: std.mem.Allocator, io: std.Io, url: []const u8, timeout_sec
                 t_str,
                 "--range",
                 "0-262143",
+                "--max-filesize",
+                LIVE_BODY_MAX_FILESIZE,
+                "-o",
+                body_path,
                 "-A",
                 "Mozilla/5.0 (compatible; verifiable-editorial-vedit/0.7)",
                 "-H",
@@ -845,7 +858,7 @@ fn runCurlGet(alloc: std.mem.Allocator, io: std.Io, url: []const u8, timeout_sec
                 "--",
                 url,
             },
-            .stdout_limit = .limited(512 * 1024),
+            .stdout_limit = .limited(64 * 1024),
             .stderr_limit = .limited(65536),
         });
     }
@@ -866,7 +879,9 @@ fn runCurlGet(alloc: std.mem.Allocator, io: std.Io, url: []const u8, timeout_sec
             "--max-time",
             t_str,
             "--max-filesize",
-            "524288",
+            LIVE_BODY_MAX_FILESIZE,
+            "-o",
+            body_path,
             "-A",
             "Mozilla/5.0 (compatible; verifiable-editorial-vedit/0.7)",
             "-H",
@@ -876,9 +891,18 @@ fn runCurlGet(alloc: std.mem.Allocator, io: std.Io, url: []const u8, timeout_sec
             "--",
             url,
         },
-        .stdout_limit = .limited(512 * 1024),
+        .stdout_limit = .limited(64 * 1024),
         .stderr_limit = .limited(65536),
     });
+}
+
+/// Reads at most `LIVE_BODY_PREFIX_BYTES` of the downloaded body (a missing file yields an empty body).
+fn readBodyPrefix(alloc: std.mem.Allocator, io: std.Io, path: []const u8) ![]u8 {
+    var f = std.Io.Dir.cwd().openFile(io, path, .{}) catch return alloc.alloc(u8, 0);
+    defer f.close(io);
+    const buf = try alloc.alloc(u8, LIVE_BODY_PREFIX_BYTES);
+    const n = f.readPositionalAll(io, buf, 0) catch 0;
+    return buf[0..n];
 }
 
 fn httpGetText(alloc: std.mem.Allocator, io: std.Io, url: []const u8, timeout_secs: u32, allow_localhost: bool) !HttpResponse {
@@ -886,7 +910,10 @@ fn httpGetText(alloc: std.mem.Allocator, io: std.Io, url: []const u8, timeout_se
         return .{ .status = -1, .final_url = url, .body = "", .err_kind = syn_err };
     }
     const marker = "\n__VEDIT_HTTP__:";
-    var res = runCurlGet(alloc, io, url, timeout_secs, true) catch |err| {
+    const tmp_dir = try mupdf.makePrivateTmpDir(alloc, io);
+    defer mupdf.removeTmpDirBestEffort(io, tmp_dir);
+    const body_path = try mupdf.tmpPath(alloc, tmp_dir, "live_body.bin");
+    var res = runCurlGet(alloc, io, url, timeout_secs, true, body_path) catch |err| {
         if (err == error.FileNotFound) {
             return try httpGetZigFallback(alloc, io, url, timeout_secs, allow_localhost);
         }
@@ -906,7 +933,8 @@ fn httpGetText(alloc: std.mem.Allocator, io: std.Io, url: []const u8, timeout_se
 
     // Some endpoints return HTTP 416 when asked for a byte range on 0-byte or non-rangeable responses: retry once without --range.
     if (status == 416) {
-        res = runCurlGet(alloc, io, url, timeout_secs, false) catch {
+        mupdf.removeTmpBestEffort(io, body_path);
+        res = runCurlGet(alloc, io, url, timeout_secs, false, body_path) catch {
             return .{ .status = -1, .final_url = url, .body = "", .err_kind = "UNREACHABLE_OR_HALLUCINATED" };
         };
         code = switch (res.term) {
@@ -921,7 +949,7 @@ fn httpGetText(alloc: std.mem.Allocator, io: std.Io, url: []const u8, timeout_se
         status = std.fmt.parseInt(i32, meta[0..tab], 10) catch -1;
     }
 
-    const raw_body = res.stdout[0..@min(mpos, 65536)];
+    const raw_body = try readBodyPrefix(alloc, io, body_path);
     const eff_url = if (tab + 1 < meta.len) meta[tab + 1 ..] else url;
     // Post-redirect SSRF & placeholder guard: block open redirects to loopback / cloud IMDS / placeholder hosts
     if (validateUriSyntax(eff_url, allow_localhost)) |redir_err| {

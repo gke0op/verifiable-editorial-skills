@@ -623,6 +623,34 @@ fn serveHttpLoop(ctx: *HttpServerCtx) void {
         const req = r.interface.takeDelimiterInclusive('\n') catch continue;
         if (req.len == 0) continue;
 
+        // Oversized 200 pages (~1 MiB) that ignore `Range: bytes=0-262143`, like many real CDN-served sites.
+        const oversized_ok = std.mem.find(u8, req, "GET /oversized-200 ") != null;
+        const oversized_soft = std.mem.find(u8, req, "GET /oversized-soft-404 ") != null;
+        if (oversized_ok or oversized_soft) {
+            const head_html = if (oversized_ok)
+                "<html><head><title>Verified Pricing Plans 2026</title></head><body><h1>Pricing</h1>"
+            else
+                "<html><head><title>404 - Page Not Found | Docs</title></head><body><h1>Page not found</h1>";
+            const pad_total: usize = 1024 * 1024;
+            var hdr_buf: [256]u8 = undefined;
+            const hdr = std.fmt.bufPrint(
+                &hdr_buf,
+                "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {d}\r\nConnection: close\r\n\r\n",
+                .{head_html.len + pad_total},
+            ) catch continue;
+            var owbuf: [4096]u8 = undefined;
+            var ow = stream.writer(ctx.io, &owbuf);
+            ow.interface.writeAll(hdr) catch continue;
+            ow.interface.writeAll(head_html) catch continue;
+            const chunk: [4096]u8 = @splat(' ');
+            var sent: usize = 0;
+            while (sent < pad_total) : (sent += chunk.len) {
+                ow.interface.writeAll(&chunk) catch break;
+            }
+            ow.interface.flush() catch |err| std.log.debug("test http flush: {s}", .{@errorName(err)});
+            continue;
+        }
+
         var status_line: []const u8 = "404 Not Found";
         var body: []const u8 = "<html><head><title>Not Found</title></head><body>Missing</body></html>";
         if (std.mem.find(u8, req, "GET /real-report ") != null) {
@@ -652,7 +680,7 @@ fn serveHttpLoop(ctx: *HttpServerCtx) void {
     }
 }
 
-test "sabotage 11: Rule 11C live HTTP court passes 200 OK and rejects 404, Soft-404, Client Challenge & 403" {
+test "sabotage 11: Rule 11C live HTTP court passes 200 OK (incl. >512 KiB Range-ignoring pages) and rejects 404, Soft-404, Client Challenge & 403" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const alloc = arena.allocator();
@@ -680,6 +708,8 @@ test "sabotage 11: Rule 11C live HTTP court passes 200 OK and rejects 404, Soft-
     const LiveCase = struct { name: []const u8, route: []const u8, expect_pass: bool };
     const cases = [_]LiveCase{
         .{ .name = "real_200_ok", .route = "/real-report", .expect_pass = true },
+        .{ .name = "oversized_200_ignores_range", .route = "/oversized-200", .expect_pass = true },
+        .{ .name = "oversized_soft_404_200", .route = "/oversized-soft-404", .expect_pass = false },
         .{ .name = "dead_404", .route = "/hallucinated-404", .expect_pass = false },
         .{ .name = "soft_404_200", .route = "/soft-404", .expect_pass = false },
         .{ .name = "bot_challenge_200", .route = "/bot-challenge", .expect_pass = false },
